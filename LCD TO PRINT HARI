@@ -1,0 +1,137 @@
+
+#include "stm32f1xx.h"
+
+#define RS  0
+#define EN  1
+#define D4  4
+#define D5  5
+#define D6  6
+#define D7  7
+
+void delay_ms(uint32_t ms)
+{
+    for(uint32_t i = 0; i < ms; i++)
+    {
+        for(uint32_t j = 0; j < 8000; j++);
+    }
+}
+
+void lcd_enable(void)
+{
+    GPIOB->BSRR = (1 << EN);    // EN HIGH
+    delay_ms(1);
+
+    GPIOB->BRR = (1 << EN);     // EN LOW
+    delay_ms(1);
+}
+
+void lcd_send4bit(uint8_t data)
+{
+    /* Clear D4-D7 */
+    GPIOB->BRR = (1 << D4) |
+                 (1 << D5) |
+                 (1 << D6) |
+                 (1 << D7);
+
+    /* Send data */
+    if(data & 0x01) GPIOB->BSRR = (1 << D4);
+    if(data & 0x02) GPIOB->BSRR = (1 << D5);
+    if(data & 0x04) GPIOB->BSRR = (1 << D6);
+    if(data & 0x08) GPIOB->BSRR = (1 << D7);
+
+    lcd_enable();
+}
+
+void lcd_cmd(uint8_t cmd)
+{
+    GPIOB->BRR = (1 << RS);     // RS = 0
+
+    lcd_send4bit(cmd >> 4);
+    lcd_send4bit(cmd & 0x0F);
+
+    delay_ms(2);
+}
+
+void lcd_data(uint8_t data)
+{
+    GPIOB->BSRR = (1 << RS);    // RS = 1
+
+    lcd_send4bit(data >> 4);
+    lcd_send4bit(data & 0x0F);
+
+    delay_ms(2);
+}
+
+void lcd_string(char *str)
+{
+    while(*str)
+    {
+        lcd_data(*str++);
+    }
+}
+
+void lcd_init(void)
+{
+    delay_ms(50);
+
+    GPIOB->BRR = (1 << RS);
+
+    /* LCD Initialization Sequence */
+    lcd_send4bit(0x03);
+    delay_ms(10);
+
+    lcd_send4bit(0x03);
+    delay_ms(10);
+
+    lcd_send4bit(0x03);
+    delay_ms(10);
+
+    lcd_send4bit(0x02);
+    delay_ms(10);
+
+    lcd_cmd(0x28);      // 4-bit mode, 2 lines, 5x8 font
+    lcd_cmd(0x0C);      // Display ON, Cursor OFF
+    lcd_cmd(0x06);      // Increment cursor
+    lcd_cmd(0x01);      // Clear display
+
+    delay_ms(5);
+}
+
+void gpio_init(void)
+{
+    /* Enable GPIOB Clock */
+    RCC->APB2ENR |= RCC_APB2ENR_IOPBEN;
+
+    /* Configure PB0, PB1, PB4, PB5, PB6, PB7
+       as Output Push-Pull 2MHz */
+
+    GPIOB->CRL &= ~(
+            (0xF << (0 * 4)) |
+            (0xF << (1 * 4)) |
+            (0xF << (4 * 4)) |
+            (0xF << (5 * 4)) |
+            (0xF << (6 * 4)) |
+            (0xF << (7 * 4)));
+
+    GPIOB->CRL |= (
+            (0x2 << (0 * 4)) |
+            (0x2 << (1 * 4)) |
+            (0x2 << (4 * 4)) |
+            (0x2 << (5 * 4)) |
+            (0x2 << (6 * 4)) |
+            (0x2 << (7 * 4)));
+}
+
+int main(void)
+{
+    gpio_init();
+
+    lcd_init();
+
+    lcd_cmd(0x80);          // First row, first column
+    lcd_string("HARI");
+
+    while(1)
+    {
+    }
+}
